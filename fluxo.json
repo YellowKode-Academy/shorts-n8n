@@ -1,0 +1,137 @@
+{
+  "id": "shortsdotema0001",
+  "name": "Do tema ao Short",
+  "active": false,
+  "nodes": [
+    {
+      "id": "tema-do-vídeo",
+      "name": "Tema do vídeo",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "formTitle": "Novo Short",
+        "formDescription": "Escreva o tema e o que você sabe sobre ele.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Tema",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Fatos",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "path": "novo-short"
+        }
+      },
+      "webhookId": "novo-short"
+    },
+    {
+      "id": "escreve-o-roteiro",
+      "name": "Escreve o roteiro",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: 'claude-haiku-5-5',\n  max_tokens: 4000,\n  system: \"Escreva em português do Brasil o roteiro falado de um YouTube Short.\\nUse só os fatos que a pessoa mandou. Não invente número, nome nem promessa.\\nSão 5 cenas curtas, uma ideia por cena, com 65 a 80 palavras no total.\\nA primeira frase mostra o problema. Não comece com \\\"você sabia\\\".\\nFale como quem conversa. Sem emoji, sem hashtag, sem sigla.\\nO título tem até 28 letras.\",\n  messages: [{ role: 'user', content: 'Tema: ' + $json.Tema + '\\n\\nFatos: ' + $json.Fatos }],\n  output_config: { format: { type: 'json_schema', schema: {\"type\": \"object\", \"additionalProperties\": false, \"required\": [\"titulo\", \"cenas\"], \"properties\": {\"titulo\": {\"type\": \"string\"} , \"cenas\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"additionalProperties\": false, \"required\": [\"fala\"], \"properties\": {\"fala\": {\"type\": \"string\"} } } } } }  } }\n}) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "claudeapi0000001",
+          "name": "Claude API"
+        }
+      }
+    },
+    {
+      "id": "confere-o-roteiro",
+      "name": "Confere o roteiro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// O Claude devolve o roteiro como texto. Aqui ele vira dado, e para se veio incompleto.\nconst resposta = $input.first().json;\nif (resposta.stop_reason !== 'end_turn') throw new Error('O roteiro veio incompleto. Rode de novo.');\n\nconst texto = resposta.content.filter(b => b.type === 'text').map(b => b.text).join('');\nconst roteiro = JSON.parse(texto);\n\n// Em base64, nenhuma aspa do roteiro quebra o comando do próximo passo.\nconst pacote = Buffer.from(JSON.stringify(roteiro)).toString('base64');\nreturn [{ json: { ...roteiro, pacote } }];"
+      }
+    },
+    {
+      "id": "monta-o-vídeo",
+      "name": "Monta o vídeo",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        780,
+        300
+      ],
+      "parameters": {
+        "command": "=cd ~/shorts && .venv/bin/python montar.py {{ $json.pacote }}"
+      }
+    }
+  ],
+  "connections": {
+    "Tema do vídeo": {
+      "main": [
+        [
+          {
+            "node": "Escreve o roteiro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escreve o roteiro": {
+      "main": [
+        [
+          {
+            "node": "Confere o roteiro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confere o roteiro": {
+      "main": [
+        [
+          {
+            "node": "Monta o vídeo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
